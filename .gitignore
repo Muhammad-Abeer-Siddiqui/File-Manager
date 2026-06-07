@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+simulation-report.csv
+simulation-report.txt
+simulation-report.pdf
