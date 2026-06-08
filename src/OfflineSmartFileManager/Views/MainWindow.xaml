@@ -19,24 +19,14 @@
                 <TextBlock Text="Offline Smart File Manager" FontSize="28" FontWeight="SemiBold" />
                 <TextBlock Text="Default mode: Simulate Cleanup. Scans are read-only until you explicitly confirm cleanup." Foreground="{StaticResource MutedTextBrush}" />
             </StackPanel>
-            <CheckBox DockPanel.Dock="Right" Content="Permanent delete mode" IsChecked="{Binding PermanentDelete}" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" />
         </DockPanel>
 
         <Grid Grid.Row="1" Margin="0,0,0,14">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal">
                 <TextBox Width="460" Text="{Binding RootPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" Padding="8" />
                 <Button Content="Simulate Cleanup" Command="{Binding StartSimulationCommand}" />
                 <Button Content="Cancel" Command="{Binding CancelScanCommand}" />
                 <Button Content="Proceed to Cleanup" Command="{Binding ProceedCleanupCommand}" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Content="Export CSV" Command="{Binding ExportCsvCommand}" />
-                <Button Content="Export TXT" Command="{Binding ExportTxtCommand}" />
-                <Button Content="Export PDF" Command="{Binding ExportPdfCommand}" />
             </StackPanel>
         </Grid>
 
@@ -65,14 +55,29 @@
                 <Button Content="Deselect All" Command="{Binding DeselectAllCommand}" />
             </StackPanel>
 
-            <DataGrid Grid.Column="1" ItemsSource="{Binding FilteredItems}" IsReadOnly="False" SelectionMode="Single">
+            <DataGrid Grid.Column="1" ItemsSource="{Binding VisibleItems}" IsReadOnly="False" SelectionMode="Single">
                 <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44" />
-                    <DataGridTextColumn Header="Category" Binding="{Binding Category}" IsReadOnly="True" Width="135" />
+                    <DataGridTemplateColumn Header="" Width="44">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          Style="{StaticResource GridCheckBoxStyle}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Ignore" Width="70">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsIgnored, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          Style="{StaticResource GridCheckBoxStyle}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Category" Binding="{Binding CategorySummary}" IsReadOnly="True" Width="170" />
                     <DataGridTextColumn Header="Name" Binding="{Binding Name}" IsReadOnly="True" Width="190" />
                     <DataGridTextColumn Header="Size" Binding="{Binding DisplaySize}" IsReadOnly="True" Width="90" />
                     <DataGridTextColumn Header="Modified" Binding="{Binding ModifiedUtc}" IsReadOnly="True" Width="145" />
-                    <DataGridTextColumn Header="Reason flagged" Binding="{Binding Reason}" IsReadOnly="True" Width="260" />
+                    <DataGridTextColumn Header="Reason flagged" Binding="{Binding ReasonSummary}" IsReadOnly="True" Width="320" />
                     <DataGridTextColumn Header="Full path" Binding="{Binding FullPath}" IsReadOnly="True" Width="*" />
                 </DataGrid.Columns>
                 <DataGrid.ContextMenu>

@@ -8,7 +8,7 @@ public sealed class CleanupService
 {
     private readonly FileSystemSafety _safety = new();
 
-    public async Task<CleanupResult> DeleteApprovedAsync(IEnumerable<ScanItem> selectedItems, bool permanentDelete, CancellationToken token)
+    public async Task<CleanupResult> DeleteApprovedAsync(IEnumerable<ScanItem> selectedItems, CancellationToken token)
     {
         var result = new CleanupResult();
         foreach (var item in selectedItems)
@@ -24,31 +24,17 @@ public sealed class CleanupService
             {
                 if (item.IsFolder)
                 {
-                    if (permanentDelete)
-                    {
-                        Directory.Delete(item.FullPath, recursive: true);
-                    }
-                    else
-                    {
-                        FileSystem.DeleteDirectory(item.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    }
+                    FileSystem.DeleteDirectory(item.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
                     result.FoldersDeleted++;
                 }
                 else
                 {
-                    if (permanentDelete)
-                    {
-                        File.Delete(item.FullPath);
-                    }
-                    else
-                    {
-                        FileSystem.DeleteFile(item.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    }
+                    FileSystem.DeleteFile(item.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
                     result.FilesDeleted++;
                     result.BytesRecovered += item.SizeBytes;
                 }
 
-                await CleanupHistoryRepository.AddAsync(item, permanentDelete);
+                await CleanupHistoryRepository.AddAsync(item, false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

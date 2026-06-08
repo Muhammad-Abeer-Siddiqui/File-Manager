@@ -15,6 +15,7 @@ public sealed class ScannerService
         CancellationToken cancellationToken)
     {
         var summary = new ScanSummary();
+        var index = new Dictionary<string, ScanItem>(StringComparer.OrdinalIgnoreCase);
         var files = new ConcurrentBag<FileInfo>();
         var folders = new ConcurrentBag<DirectoryInfo>();
         var roots = options.Roots.Count == 0
@@ -34,22 +35,20 @@ public sealed class ScannerService
         foreach (var folder in folders.Where(IsEmptyFolder))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            summary.Items.Add(new ScanItem
+            AddOrMergeItem(summary, index, new ScanItem
             {
                 IsSelected = true,
-                Category = ScanCategory.EmptyFolder,
                 Name = folder.Name,
                 FullPath = folder.FullName,
                 CreatedUtc = folder.CreationTimeUtc,
                 ModifiedUtc = folder.LastWriteTimeUtc,
                 AccessedUtc = folder.LastAccessTimeUtc,
-                Reason = "Folder contains no files or subfolders.",
                 IsFolder = true
-            });
+            }, ScanCategory.EmptyFolder, "Folder contains no files or subfolders.");
         }
 
-        AddLargeOldTempAndDownloadItems(summary, files, options);
-        await AddDuplicateItemsAsync(summary, files, progress, cancellationToken);
+        AddLargeOldTempAndDownloadItems(summary, index, files, options);
+        await AddDuplicateItemsAsync(summary, index, files, progress, cancellationToken);
         progress.Report(1);
         return summary;
     }
@@ -105,7 +104,7 @@ public sealed class ScannerService
         }
     }
 
-    private static void AddLargeOldTempAndDownloadItems(ScanSummary summary, IEnumerable<FileInfo> files, ScanOptions options)
+    private static void AddLargeOldTempAndDownloadItems(ScanSummary summary, Dictionary<string, ScanItem> index, IEnumerable<FileInfo> files, ScanOptions options)
     {
         var now = DateTime.UtcNow;
         var downloads = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -122,29 +121,29 @@ public sealed class ScannerService
 
             if (file.Length >= options.LargeFileThresholdBytes)
             {
-                summary.Items.Add(ToItem(file, ScanCategory.LargeFile, $"File is larger than {StorageFormatter.FormatBytes(options.LargeFileThresholdBytes)}."));
+                AddOrMergeItem(summary, index, ToItem(file), ScanCategory.LargeFile, $"File is larger than {StorageFormatter.FormatBytes(options.LargeFileThresholdBytes)}.");
             }
 
             if (now - file.LastAccessTimeUtc >= options.OldFileAge)
             {
-                summary.Items.Add(ToItem(file, ScanCategory.OldFile, $"File has not been opened in at least {options.OldFileAge.TotalDays:0} days."));
+                AddOrMergeItem(summary, index, ToItem(file), ScanCategory.OldFile, $"File has not been opened in at least {options.OldFileAge.TotalDays:0} days.");
             }
 
             if (options.IncludeTempFiles && tempExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
             {
-                summary.Items.Add(ToItem(file, ScanCategory.TemporaryFile, "File extension indicates temporary or backup data."));
+                AddOrMergeItem(summary, index, ToItem(file), ScanCategory.TemporaryFile, "File extension indicates temporary or backup data.");
             }
 
             if (options.IncludeDownloadsAnalysis &&
                 file.FullName.StartsWith(downloads, StringComparison.OrdinalIgnoreCase) &&
                 installerExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
             {
-                summary.Items.Add(ToItem(file, ScanCategory.DownloadClutter, "Installer or archive found in Downloads."));
+                AddOrMergeItem(summary, index, ToItem(file), ScanCategory.DownloadClutter, "Installer or archive found in Downloads.");
             }
         }
     }
 
-    private static async Task AddDuplicateItemsAsync(ScanSummary summary, IEnumerable<FileInfo> files, IProgress<double> progress, CancellationToken token)
+    private static async Task AddDuplicateItemsAsync(ScanSummary summary, Dictionary<string, ScanItem> index, IEnumerable<FileInfo> files, IProgress<double> progress, CancellationToken token)
     {
         var candidates = files.GroupBy(f => f.Length).Where(g => g.Count() > 1).SelectMany(g => g).ToList();
         var hashes = new ConcurrentDictionary<string, List<FileInfo>>();
@@ -175,25 +174,36 @@ public sealed class ScannerService
             var ordered = group.Value.OrderByDescending(f => f.LastWriteTimeUtc).ToList();
             foreach (var duplicate in ordered.Skip(1))
             {
-                summary.Items.Add(ToItem(duplicate, ScanCategory.DuplicateFile, "SHA-256 hash matches another file. Newest copy is left unselected by default.", group.Key));
+                AddOrMergeItem(summary, index, ToItem(duplicate), ScanCategory.DuplicateFile, "SHA-256 hash matches another file.", group.Key);
             }
         }
     }
 
-    private static ScanItem ToItem(FileInfo file, ScanCategory category, string reason, string? duplicateGroupId = null)
+    private static ScanItem ToItem(FileInfo file)
     {
         return new ScanItem
         {
             IsSelected = true,
-            Category = category,
             Name = file.Name,
             FullPath = file.FullName,
             SizeBytes = file.Length,
             CreatedUtc = file.CreationTimeUtc,
             ModifiedUtc = file.LastWriteTimeUtc,
-            AccessedUtc = file.LastAccessTimeUtc,
-            Reason = reason,
-            DuplicateGroupId = duplicateGroupId
+            AccessedUtc = file.LastAccessTimeUtc
         };
+    }
+
+    private static void AddOrMergeItem(ScanSummary summary, Dictionary<string, ScanItem> index, ScanItem candidate, ScanCategory category, string reason, string? duplicateGroupId = null)
+    {
+        var key = candidate.FullPath;
+        if (!index.TryGetValue(key, out var existing))
+        {
+            candidate.AddMatch(category, reason, duplicateGroupId);
+            summary.Items.Add(candidate);
+            index[key] = candidate;
+            return;
+        }
+
+        existing.AddMatch(category, reason, duplicateGroupId);
     }
 }
